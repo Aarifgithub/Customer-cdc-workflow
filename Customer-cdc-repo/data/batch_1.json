@@ -1,0 +1,4 @@
+{"customer_id":"C101","name":"Rahul Sharma","email":"rahul@gmail.com","city":"Delhi","status":"ACTIVE","operation":"INSERT","update_ts":"2026-03-01T09:00:00"}
+{"customer_id":"C102","name":"Priya Singh","email":"priya@gmail.com","city":"Mumbai","status":"ACTIVE","operation":"INSERT","update_ts":"2026-03-01T09:05:00"}
+{"customer_id":"C101","name":"Rahul Sharma","email":"rahul@gmail.com","city":"Delhi","status":"ACTIVE","operation":"INSERT","update_ts":"2026-03-01T09:00:00"}
+{"customer_id":"C103","name":"Test User","email":"test@gmail.com","city":"Chennai","status":"ACTIVE","operation":"DELETE","update_ts":"2026-03-01T10:00:00"}

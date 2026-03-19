@@ -1,0 +1,93 @@
+{
+    "name": "customer_cdc_medallion_pipeline",
+    "description": "Orchestrates Bronze → Silver → Gold entirely within Databricks. Runs every 15 minutes. Bronze uses Auto Loader to detect new files. Silver and Gold run only after previous task succeeds.",
+
+    "job_clusters": [
+        {
+            "job_cluster_key": "cdc_pipeline_cluster",
+            "new_cluster": {
+                "spark_version": "13.3.x-scala2.12",
+                "node_type_id": "Standard_DS3_v2",
+                "num_workers": 2,
+                "spark_conf": {
+                    "spark.sql.extensions": "io.delta.sql.DeltaSparkSessionExtension",
+                    "spark.sql.catalog.spark_catalog": "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+                }
+            }
+        }
+    ],
+
+    "tasks": [
+        {
+            "task_key": "bronze_ingestion",
+            "description": "Ingests new CDC JSON files from ADLS into Bronze Delta table using Auto Loader. Checkpoint ensures only new files are processed on each run.",
+            "job_cluster_key": "cdc_pipeline_cluster",
+            "notebook_task": {
+                "notebook_path": "/Repos/customer-cdc-pipeline/notebooks/01_bronze_ingestion",
+                "base_parameters": {
+                    "storage_account": "stcustcdcprd",
+                    "container_raw":   "raw",
+                    "container_delta": "delta",
+                    "bronze_table":    "bronze.customer_updates"
+                }
+            },
+            "timeout_seconds": 3600,
+            "max_retries": 2,
+            "min_retry_interval_millis": 60000
+        },
+        {
+            "task_key": "silver_processing",
+            "description": "Reads only new Bronze records since last run via Delta streaming. Applies cleansing, validation and deduplication. Writes to Silver via MERGE. Runs only after Bronze succeeds.",
+            "job_cluster_key": "cdc_pipeline_cluster",
+            "depends_on": [
+                { "task_key": "bronze_ingestion" }
+            ],
+            "notebook_task": {
+                "notebook_path": "/Repos/customer-cdc-pipeline/notebooks/02_silver_processing",
+                "base_parameters": {
+                    "storage_account": "stcustcdcprd",
+                    "container_delta": "delta",
+                    "bronze_table":    "bronze.customer_updates",
+                    "silver_table":    "silver.customer_updates"
+                }
+            },
+            "timeout_seconds": 3600,
+            "max_retries": 2,
+            "min_retry_interval_millis": 60000
+        },
+        {
+            "task_key": "gold_scd2_build",
+            "description": "Reads only new Silver records via Delta CDF. Rebuilds SCD2 chain for affected customers using LEAD window. Runs only after Silver succeeds.",
+            "job_cluster_key": "cdc_pipeline_cluster",
+            "depends_on": [
+                { "task_key": "silver_processing" }
+            ],
+            "notebook_task": {
+                "notebook_path": "/Repos/customer-cdc-pipeline/notebooks/03_gold_scd2",
+                "base_parameters": {
+                    "storage_account":      "stcustcdcprd",
+                    "container_delta":      "delta",
+                    "silver_table":         "silver.customer_updates",
+                    "gold_table":           "gold.dim_customer",
+                    "silver_start_version": "0"
+                }
+            },
+            "timeout_seconds": 3600,
+            "max_retries": 1,
+            "min_retry_interval_millis": 120000
+        }
+    ],
+
+    "schedule": {
+        "quartz_cron_expression": "0 */15 * * * ?",
+        "timezone_id": "UTC",
+        "pause_status": "UNPAUSED"
+    },
+
+    "email_notifications": {
+        "on_failure": ["custcdcsupportDL"],
+        "no_alert_for_skipped_runs": true
+    },
+
+    "max_concurrent_runs": 1
+}
